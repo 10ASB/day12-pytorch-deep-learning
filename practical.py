@@ -12,6 +12,8 @@ loader = DataLoader(TensorDataset(x[:700],y[:700]),batch_size=32,shuffle=True)
 model = nn.Sequential(nn.Linear(2,32),nn.ReLU(),nn.Dropout(.15),nn.Linear(32,2))
 opt = torch.optim.AdamW(model.parameters(),lr=.01)
 best = float('inf')
+patience = 5
+best_epoch = -1
 for epoch in range(25):
     model.train()
     for batch,labels in loader:
@@ -24,8 +26,16 @@ for epoch in range(25):
         val = nn.functional.cross_entropy(model(x[700:850]),y[700:850]).item()
     print(epoch,'validation loss',val)
     if val < best:
-        best,state = val,deepcopy(model.state_dict())
+        best, state, best_epoch = val, deepcopy(model.state_dict()), epoch
+    elif epoch - best_epoch >= patience:
+        print('Early stopping after', patience, 'epochs without improvement')
+        break
 model.load_state_dict(state)
+model.eval()
+with torch.no_grad():
+    restored = nn.functional.cross_entropy(model(x[700:850]), y[700:850]).item()
+    torch.testing.assert_close(restored, best)
+print('Restored epoch', best_epoch, 'validation loss', restored)
 with torch.no_grad():
     accuracy = (model(x[850:]).argmax(1)==y[850:]).float().mean().item()
 print('Holdout accuracy',accuracy)
