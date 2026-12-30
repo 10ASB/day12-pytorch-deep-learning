@@ -40,3 +40,19 @@ with torch.no_grad():
     accuracy = (model(x[850:]).argmax(1)==y[850:]).float().mean().item()
 print('Holdout accuracy',accuracy)
 assert accuracy > .85
+
+# Verify that a portable weights-only checkpoint reproduces validation logits.
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--save', metavar='PATH', help='Export the best validation weights')
+    args = parser.parse_args()
+    if args.save:
+        with open(args.save, 'xb') as output:
+            torch.save(state, output)
+        clone = deepcopy(model)
+        clone.apply(lambda layer: layer.reset_parameters() if isinstance(layer, nn.Linear) else None)
+        clone.load_state_dict(torch.load(args.save, map_location='cpu', weights_only=True))
+        with torch.inference_mode():
+            torch.testing.assert_close(clone(x[700:850]), model(x[700:850]))
+        print('Verified checkpoint', args.save)
